@@ -33,3 +33,4 @@ class Producto(Base):
     created_at = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP"))
     updated_at = Column(TIMESTAMP, server_default=text("CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"))
     producto_proveedor = relationship("ProductoProveedor")
+    tipo_producto = Column(Enum("simple", "compuesto"), nullable=False, default="simple")

@@ -55,6 +55,7 @@ class ProductoCreate(BaseModel):
     precio_venta: float
     descripcion: Optional[str] = None
     estado: str = "activo"
+    tipo_producto: str = "simple"
 
 
 class ProductoUpdate(BaseModel):
@@ -66,6 +67,7 @@ class ProductoUpdate(BaseModel):
     precio_venta: Optional[float] = None
     descripcion: Optional[str] = None
     estado: Optional[str] = None
+    tipo_producto: Optional[str] = None
 
 
 class ProdProvSimple(BaseModel):
@@ -85,6 +87,7 @@ class ProductoResponse(BaseModel):
     precio_venta: float
     descripcion: Optional[str] = None
     estado: str
+    tipo_producto: str = "simple"
     producto_proveedor: Optional[ProdProvSimple] = None
     class Config:
         from_attributes = True

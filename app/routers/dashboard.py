@@ -1,6 +1,6 @@
-﻿from fastapi import APIRouter, Depends
+﻿from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import func
+from sqlalchemy import func, desc
 from app.database import get_db
 from app.models.cliente import Cliente
 from app.models.proveedor import Proveedor
@@ -8,6 +8,8 @@ from app.models.producto import Producto, ProductoProveedor
 from app.models.pedido import PedidoCliente, PedidoProveedor
 from app.models.pago_envio import Pago, Envio
 from app.models.almacen import InventarioProducto, InventarioProveedor
+from app.models.factura import FacturaCompra, FacturaVenta, LineaFacturaCompra
+from app.models.fabricacion import Fabricacion, Escandallo
 from app.utils.security import get_current_user
 from app.models.usuario import Usuario
 
@@ -43,6 +45,20 @@ def get_stats(current_user: Usuario = Depends(get_current_user), db: Session = D
     ultimos_pedidos_cli = db.query(PedidoCliente).order_by(PedidoCliente.id_pedido_cliente.desc()).limit(5).all()
     ultimos_pedidos_prov = db.query(PedidoProveedor).order_by(PedidoProveedor.id_pedido_proveedor.desc()).limit(5).all()
 
+    # Fabricacion stats
+    total_fabricaciones = db.query(func.count(Fabricacion.id_fabricacion)).scalar() or 0
+    total_uds_fabricadas = db.query(func.coalesce(func.sum(Fabricacion.cantidad), 0)).scalar() or 0
+    coste_fabricacion = db.query(func.coalesce(func.sum(Fabricacion.coste_total), 0)).scalar() or 0
+
+    # Facturas stats
+    total_facturas_compra = db.query(func.count(FacturaCompra.id_factura_compra)).scalar() or 0
+    total_facturas_venta = db.query(func.count(FacturaVenta.id_factura_venta)).scalar() or 0
+    total_facturado_compras = db.query(func.coalesce(func.sum(FacturaCompra.total), 0)).scalar() or 0
+    total_facturado_ventas = db.query(func.coalesce(func.sum(FacturaVenta.total), 0)).scalar() or 0
+
+    # Ultimas fabricaciones
+    ultimas_fab = db.query(Fabricacion).order_by(Fabricacion.id_fabricacion.desc()).limit(5).all()
+
     return {
         "resumen": {
             "clientes": total_clientes,
@@ -70,6 +86,18 @@ def get_stats(current_user: Usuario = Depends(get_current_user), db: Session = D
             "recepcion": stock_recepcion,
             "alertas_bajo": stock_bajo_prod + stock_bajo_prov,
         },
+        "fabricacion": {
+            "total": total_fabricaciones,
+            "unidades": total_uds_fabricadas,
+            "coste": float(coste_fabricacion),
+        },
+        "facturas": {
+            "compras_total": total_facturas_compra,
+            "ventas_total": total_facturas_venta,
+            "facturado_compras": float(total_facturado_compras),
+            "facturado_ventas": float(total_facturado_ventas),
+            "beneficio_bruto": float(total_facturado_ventas) - float(total_facturado_compras),
+        },
         "ultimos_pedidos_cliente": [
             {"id": p.id_pedido_cliente, "cliente": p.cliente.nombre if p.cliente else "-", "total": float(p.total), "estado": p.estado, "fecha": str(p.fecha)}
             for p in ultimos_pedidos_cli
@@ -78,4 +106,38 @@ def get_stats(current_user: Usuario = Depends(get_current_user), db: Session = D
             {"id": p.id_pedido_proveedor, "proveedor": p.proveedor.nombre if p.proveedor else "-", "total": float(p.total), "estado": p.estado, "fecha": str(p.fecha)}
             for p in ultimos_pedidos_prov
         ],
+        "ultimas_fabricaciones": [
+            {"id": f.id_fabricacion, "producto": f.producto.nombre if f.producto else "-", "cantidad": f.cantidad, "coste": float(f.coste_total), "fecha": str(f.fecha), "empleado": f.usuario.nombre if f.usuario else "-"}
+            for f in ultimas_fab
+        ],
     }
+
+
+@router.get("/historico-precios")
+def historico_precios(id_producto_proveedor: int = Query(None), current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)):
+    query = db.query(
+        LineaFacturaCompra.id_producto_proveedor,
+        LineaFacturaCompra.precio_compra,
+        FacturaCompra.fecha_factura,
+        FacturaCompra.numero_factura_proveedor,
+    ).join(FacturaCompra, LineaFacturaCompra.id_factura_compra == FacturaCompra.id_factura_compra)
+
+    if id_producto_proveedor:
+        query = query.filter(LineaFacturaCompra.id_producto_proveedor == id_producto_proveedor)
+
+    items = query.order_by(FacturaCompra.fecha_factura.asc()).all()
+
+    # Agrupar por producto
+    productos_dict = {}
+    for item in items:
+        pid = item.id_producto_proveedor
+        if pid not in productos_dict:
+            prod = db.query(ProductoProveedor).filter(ProductoProveedor.id_producto_proveedor == pid).first()
+            productos_dict[pid] = {"nombre": prod.nombre if prod else str(pid), "precios": []}
+        productos_dict[pid]["precios"].append({
+            "fecha": str(item.fecha_factura),
+            "precio": float(item.precio_compra),
+            "factura": item.numero_factura_proveedor,
+        })
+
+    return list(productos_dict.values())

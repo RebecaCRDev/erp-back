@@ -110,17 +110,13 @@ def factura(id: int, current_user: Usuario = Depends(get_current_user), db: Sess
 
 @router.post("/", response_model=PedidoCliResponse, status_code=201)
 def crear(data: PedidoCliCreate, current_user: Usuario = Depends(get_current_user), db: Session = Depends(get_db)):
-    almacen_prod = db.query(Almacen).filter(Almacen.tipo_almacen == "produccion").first()
-    if not almacen_prod:
-        raise HTTPException(status_code=400, detail="No hay almacen de produccion")
     for d in data.detalles:
-        inv = db.query(InventarioProducto).filter(
-            InventarioProducto.id_producto == d.id_producto,
-            InventarioProducto.id_almacen == almacen_prod.id_almacen
-        ).first()
-        disponible = inv.stock_actual if inv else 0
-        if disponible < d.cantidad:
-            raise HTTPException(status_code=400, detail=f"Stock insuficiente para producto {d.id_producto}. Disponible: {disponible}")
+        stock_total = db.query(func.coalesce(func.sum(InventarioProducto.stock_actual), 0)).filter(
+            InventarioProducto.id_producto == d.id_producto
+        ).scalar()
+        if stock_total < d.cantidad:
+            raise HTTPException(status_code=400, detail=f"Stock insuficiente para producto {d.id_producto}. Disponible: {stock_total}")
+
     total = 0
     pedido = PedidoCliente(id_cliente=data.id_cliente, fecha=data.fecha, estado="pendiente")
     db.add(pedido)
@@ -134,11 +130,19 @@ def crear(data: PedidoCliCreate, current_user: Usuario = Depends(get_current_use
             precio_unitario=d.precio_unitario, impuestos=d.impuestos, subtotal=subtotal
         )
         db.add(detalle)
-        inv = db.query(InventarioProducto).filter(
+        # Descontar stock del primer almacen que tenga disponible
+        cantidad_pendiente = d.cantidad
+        inventarios = db.query(InventarioProducto).filter(
             InventarioProducto.id_producto == d.id_producto,
-            InventarioProducto.id_almacen == almacen_prod.id_almacen
-        ).first()
-        inv.stock_actual -= d.cantidad
+            InventarioProducto.stock_actual > 0
+        ).all()
+        for inv in inventarios:
+            if cantidad_pendiente <= 0:
+                break
+            descontar = min(inv.stock_actual, cantidad_pendiente)
+            inv.stock_actual -= descontar
+            cantidad_pendiente -= descontar
+
     pedido.total = total
     db.commit()
     db.refresh(pedido)

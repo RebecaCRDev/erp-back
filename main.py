@@ -1,6 +1,6 @@
 ﻿from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from app.routers import auth, usuarios, clientes, proveedores, productos_proveedor, productos, almacenes, inventario, transformaciones, pedidos_proveedor, pedidos_cliente, envios, pagos, dashboard, facturas_compra, facturas_venta
+from app.routers import auth, usuarios, clientes, proveedores, productos_proveedor, productos, almacenes, inventario, transformaciones, pedidos_proveedor, pedidos_cliente, envios, pagos, dashboard, facturas_compra, facturas_venta, escandallos, fabricaciones, config_costes
 
 app = FastAPI(title="CrudoEstudio ERP", version="1.0.0")
 
@@ -28,6 +28,9 @@ app.include_router(pagos.router)
 app.include_router(dashboard.router)
 app.include_router(facturas_compra.router)
 app.include_router(facturas_venta.router)
+app.include_router(escandallos.router)
+app.include_router(fabricaciones.router)
+app.include_router(config_costes.router)
 
 
 @app.get("/")

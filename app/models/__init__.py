@@ -6,3 +6,5 @@ from app.models.almacen import Almacen, InventarioProveedor, InventarioProducto,
 from app.models.pedido import PedidoProveedor, DetallePedidoProveedor, PedidoCliente, DetallePedidoCliente
 from app.models.pago_envio import Envio, Pago
 from app.models.factura import FacturaCompra, LineaFacturaCompra, FacturaVenta, LineaFacturaVenta
+from app.models.fabricacion import Escandallo, Fabricacion
+from app.models.config_costes import ConfigCostesPrenda
